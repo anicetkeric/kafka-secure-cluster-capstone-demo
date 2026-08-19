@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: labs-api
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    security:
+      protocol: SASL_SSL
+    properties:
+      sasl:
+        mechanism: SCRAM-SHA-512
+        jaas:
+          config: >-
+            org.apache.kafka.common.security.scram.ScramLoginModule required
+            username="${KAFKA_SASL_USERNAME:labs-api}"
+            password="${KAFKA_SASL_PASSWORD:labs-api-secret}";
+      ssl:
+        truststore:
+          location: ${SSL_TRUSTSTORE_LOCATION:secrets/kafka.truststore.jks}
+          password: ${SSL_TRUSTSTORE_PASSWORD:changeit}
+    producer:
+      client-id: labs-api-producer
+
+server:
+  port: 8080
+
+kafka:
+  topic:
+    # Pre-created by scripts/bootstrap.sh — labs-api has no CREATE ACL, so
+    # Spring Kafka's auto-create-on-startup path (NewTopic beans) is
+    # intentionally not used here. See "Common Pitfalls" in the article.
+    labs-events: labs.events
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      application: labs-api

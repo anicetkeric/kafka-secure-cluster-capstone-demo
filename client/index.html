@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lab Events — Live Feed</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.6.1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: #0f1117;
+            color: #e2e8f0;
+            padding: 24px;
+            min-height: 100vh;
+        }
+        header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 28px;
+        }
+        h1 { font-size: 1.3rem; font-weight: 600; }
+        #status {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+        #status.connecting { background: #44337a; color: #d6bcfa; }
+        #status.connected   { background: #22543d; color: #9ae6b4; }
+        #status.disconnected{ background: #742a2a; color: #fc8181; }
+        #count {
+            margin-left: auto;
+            font-size: 0.8rem;
+            color: #718096;
+        }
+        #events { display: flex; flex-direction: column; gap: 10px; }
+        .empty {
+            text-align: center;
+            padding: 60px 20px;
+            color: #4a5568;
+            font-size: 0.9rem;
+            line-height: 1.8;
+        }
+        .empty code {
+            background: #1a202c;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: monospace;
+            color: #a0aec0;
+        }
+        .card {
+            background: #1a202c;
+            border: 1px solid #2d3748;
+            border-radius: 8px;
+            padding: 14px 16px;
+            animation: slide-in 0.2s ease;
+        }
+        @keyframes slide-in {
+            from { opacity: 0; transform: translateY(-6px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .badge {
+            padding: 2px 9px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+        }
+        .badge-USER_REGISTERED    { background: #2b6cb0; color: #bee3f8; }
+        .badge-ORDER_CREATED       { background: #276749; color: #c6f6d5; }
+        .badge-PAYMENT_PROCESSED   { background: #744210; color: #fefcbf; }
+        .badge-INVENTORY_UPDATED   { background: #553c9a; color: #e9d8fd; }
+        .badge-NOTIFICATION_SENT   { background: #2c7a7b; color: #b2f5ea; }
+        .badge-default             { background: #2d3748; color: #a0aec0; }
+        .event-id {
+            font-family: monospace;
+            font-size: 0.68rem;
+            color: #4a5568;
+        }
+        .payload {
+            font-size: 0.85rem;
+            color: #a0aec0;
+            margin-bottom: 8px;
+        }
+        .meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.7rem;
+            color: #4a5568;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>⚡ Lab Events (Secure Cluster)</h1>
+    <div id="status" class="connecting">CONNECTING</div>
+    <span id="count">0 events</span>
+</header>
+
+<div id="events">
+    <div class="empty">
+        <p>Waiting for events…</p>
+        <p>Publish one:<br>
+        <code>curl -s -X POST http://localhost:8080/api/events \</code><br>
+        <code>  -H "Content-Type: application/json" \</code><br>
+        <code>  -d '{"type":"ORDER_CREATED","payload":"first order"}'</code>
+        </p>
+    </div>
+</div>
+
+<script>
+    let total = 0;
+    const statusEl = document.getElementById('status');
+    const countEl  = document.getElementById('count');
+    const eventsEl = document.getElementById('events');
+
+    const client = new StompJs.Client({
+        webSocketFactory: () => new SockJS('http://localhost:8081/ws'),
+        reconnectDelay: 5000,
+        onConnect: () => {
+            statusEl.textContent = 'CONNECTED';
+            statusEl.className   = 'connected';
+            client.subscribe('/topic/events', msg => addEvent(JSON.parse(msg.body)));
+        },
+        onDisconnect: () => {
+            statusEl.textContent = 'DISCONNECTED';
+            statusEl.className   = 'disconnected';
+        },
+        onStompError: frame => {
+            statusEl.textContent = 'ERROR';
+            statusEl.className   = 'disconnected';
+            console.error('STOMP error', frame);
+        }
+    });
+
+    client.activate();
+
+    function addEvent(event) {
+        total++;
+        countEl.textContent = `${total} event${total !== 1 ? 's' : ''}`;
+
+        const empty = eventsEl.querySelector('.empty');
+        if (empty) empty.remove();
+
+        const ts   = event.timestamp ? new Date(event.timestamp).toLocaleTimeString() : '—';
+        const type = event.type || 'UNKNOWN';
+        const knownTypes = [
+            'USER_REGISTERED','ORDER_CREATED','PAYMENT_PROCESSED',
+            'INVENTORY_UPDATED','NOTIFICATION_SENT'
+        ];
+        const badgeCls = knownTypes.includes(type) ? `badge-${type}` : 'badge-default';
+
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+            <div class="card-header">
+                <span class="badge ${badgeCls}">${type}</span>
+                <span class="event-id">${event.eventId || ''}</span>
+            </div>
+            <p class="payload">${event.payload || ''}</p>
+            <div class="meta">
+                <span>source: ${event.source || '—'}</span>
+                <time>${ts}</time>
+            </div>`;
+        eventsEl.prepend(card);
+    }
+</script>
+</body>
+</html>

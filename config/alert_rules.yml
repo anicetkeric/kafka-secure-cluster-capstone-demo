@@ -1,0 +1,47 @@
+groups:
+  - name: kafka-cluster
+    rules:
+      - alert: KafkaBrokerDown
+        expr: up{job="kafka"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "kafka-exporter cannot reach the broker"
+          description: "up{{ $labels.instance }} has been 0 for 1m — broker is down or unreachable."
+
+      - alert: KafkaConsumerGroupLagHigh
+        expr: sum(kafka_consumergroup_lag{consumergroup="labs-socket-group"}) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "labs-socket-group is falling behind"
+          description: "Aggregate lag has exceeded 1000 messages for 5m — labs-socket may be stalled or under-provisioned."
+
+      - alert: KafkaNoMessagesProduced
+        expr: sum(rate(kafka_topic_partition_current_offset{topic="labs.events"}[10m])) == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "labs.events has received no writes in 10m"
+          description: "labs-api may be down, misconfigured, or failing SASL authentication silently."
+
+  - name: labs-services
+    rules:
+      - alert: LabsApiDown
+        expr: up{job="labs-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "labs-api actuator is unreachable"
+
+      - alert: LabsSocketDown
+        expr: up{job="labs-socket"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "labs-socket actuator is unreachable"

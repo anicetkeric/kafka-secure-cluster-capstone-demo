@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: labs-socket
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    security:
+      protocol: SASL_SSL
+    properties:
+      sasl:
+        mechanism: SCRAM-SHA-512
+        jaas:
+          config: >-
+            org.apache.kafka.common.security.scram.ScramLoginModule required
+            username="${KAFKA_SASL_USERNAME:labs-socket}"
+            password="${KAFKA_SASL_PASSWORD:labs-socket-secret}";
+      ssl:
+        truststore:
+          location: ${SSL_TRUSTSTORE_LOCATION:secrets/kafka.truststore.jks}
+          password: ${SSL_TRUSTSTORE_PASSWORD:changeit}
+    consumer:
+      group-id: labs-socket-group
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    producer:
+      # Required for the auto-configured KafkaTemplate used by DeadLetterPublishingRecoverer.
+      # Inherits security.protocol/sasl/ssl from spring.kafka above — same labs-socket
+      # identity, which needs its own Write ACL on labs.events.DLT (see bootstrap.sh).
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+
+server:
+  port: 8081
+
+kafka:
+  topic:
+    labs-events: labs.events
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      application: labs-socket

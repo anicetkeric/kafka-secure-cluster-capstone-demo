@@ -1,0 +1,17 @@
+spring:
+  kafka:
+    security:
+      protocol: PLAINTEXT
+    properties:
+      sasl:
+        mechanism:
+        jaas:
+          config:
+      ssl:
+        truststore:
+          location:
+          password:
+
+kafka:
+  topic:
+    labs-events: labs.events
